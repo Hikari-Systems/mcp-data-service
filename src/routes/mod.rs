@@ -4,6 +4,7 @@ mod asm_cache;
 mod dcr_attempt;
 mod jwks_cache;
 mod mcp_client;
+mod session;
 
 pub fn configure(cfg: &mut web::ServiceConfig) {
     cfg
@@ -26,5 +27,9 @@ pub fn configure(cfg: &mut web::ServiceConfig) {
         )
         // --- mcpAsmCache ---
         .route("/api/mcpAsmCache/byUri", web::get().to(asm_cache::get))
-        .route("/api/mcpAsmCache/byUri", web::put().to(asm_cache::upsert));
+        .route("/api/mcpAsmCache/byUri", web::put().to(asm_cache::upsert))
+        // --- mcpSession ---
+        .route("/api/mcpSession/{id}", web::get().to(session::get))
+        .route("/api/mcpSession/{id}", web::put().to(session::upsert))
+        .route("/api/mcpSession/{id}", web::delete().to(session::delete));
 }
