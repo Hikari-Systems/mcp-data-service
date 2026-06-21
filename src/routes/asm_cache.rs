@@ -23,7 +23,7 @@ pub(crate) async fn get(
     match asm_cache::get(&state.pool, &query.asm_uri).await {
         Ok(Some(entry)) => {
             if let Some(ttl_ms) = query.ttl_ms {
-                let cutoff = chrono::Utc::now().naive_utc() - Duration::milliseconds(ttl_ms);
+                let cutoff = chrono::Utc::now() - Duration::milliseconds(ttl_ms);
                 if entry.fetched_at < cutoff {
                     return HttpResponse::NoContent().body("Stale ASM cache entry");
                 }

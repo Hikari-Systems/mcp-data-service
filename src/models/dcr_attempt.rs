@@ -16,7 +16,7 @@ pub async fn record_and_check(
 ) -> Result<bool> {
     let mut tx = pool.begin().await?;
 
-    let cutoff = chrono::Utc::now().naive_utc() - Duration::milliseconds(window_ms);
+    let cutoff = chrono::Utc::now() - Duration::milliseconds(window_ms);
     let count: i64 = sqlx::query_scalar(
         "SELECT COUNT(*) FROM mcp_dcr_attempt WHERE ip = $1 AND attempted_at > $2",
     )

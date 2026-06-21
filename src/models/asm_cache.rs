@@ -1,5 +1,5 @@
 use anyhow::Result;
-use chrono::NaiveDateTime;
+use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::Value as Json;
 use sqlx::PgPool;
@@ -8,7 +8,7 @@ use sqlx::PgPool;
 pub struct AsmCacheEntry {
     pub asm_uri: String,
     pub body: Json,
-    pub fetched_at: NaiveDateTime,
+    pub fetched_at: DateTime<Utc>,
 }
 
 #[derive(Debug, Deserialize)]

@@ -1,5 +1,5 @@
 use anyhow::Result;
-use chrono::NaiveDateTime;
+use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::Value as Json;
 use sqlx::PgPool;
@@ -13,8 +13,8 @@ pub struct McpClient {
     pub grant_types: Json,
     pub response_types: Json,
     pub token_endpoint_auth_method: String,
-    pub created_at: NaiveDateTime,
-    pub updated_at: NaiveDateTime,
+    pub created_at: DateTime<Utc>,
+    pub updated_at: DateTime<Utc>,
 }
 
 /// Body shape posted by the hs.utils createDbClientStore — matches the
