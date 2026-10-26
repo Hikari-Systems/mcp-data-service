@@ -12,6 +12,11 @@ pub struct JwksCacheEntry {
     pub fetched_at: DateTime<Utc>,
 }
 
+/// Every column `JwksCacheEntry` reads, in place of `SELECT *` / `RETURNING *` (a `*` statement's
+/// cached plan breaks on old instances mid-deploy when a migration changes the table).
+/// When a migration adds a column to `mcp_jwks_cache`, add it here and to `JwksCacheEntry` in the same change.
+pub const MCP_JWKS_CACHE_COLUMNS: &str = "auth_server_url, jwks_uri, jwks_document, fetched_at";
+
 #[derive(Debug, Deserialize)]
 pub struct UpsertJwksCacheEntry {
     pub auth_server_url: String,
@@ -20,8 +25,9 @@ pub struct UpsertJwksCacheEntry {
 }
 
 pub async fn get(pool: &PgPool, auth_server_url: &str) -> Result<Option<JwksCacheEntry>> {
+    // Not SELECT *: MCP_JWKS_CACHE_COLUMNS must stay in sync with mcp_jwks_cache's full column list (cached-plan breakage mid-deploy).
     let row = sqlx::query_as::<_, JwksCacheEntry>(
-        "SELECT * FROM mcp_jwks_cache WHERE auth_server_url = $1",
+        &format!("SELECT {MCP_JWKS_CACHE_COLUMNS} FROM mcp_jwks_cache WHERE auth_server_url = $1"),
     )
     .bind(auth_server_url)
     .fetch_optional(pool)
@@ -30,14 +36,15 @@ pub async fn get(pool: &PgPool, auth_server_url: &str) -> Result<Option<JwksCach
 }
 
 pub async fn upsert(pool: &PgPool, input: UpsertJwksCacheEntry) -> Result<JwksCacheEntry> {
+    // Not RETURNING *: MCP_JWKS_CACHE_COLUMNS must stay in sync with mcp_jwks_cache's full column list (cached-plan breakage mid-deploy).
     let row = sqlx::query_as::<_, JwksCacheEntry>(
-        "INSERT INTO mcp_jwks_cache (auth_server_url, jwks_uri, jwks_document)
+        &format!("INSERT INTO mcp_jwks_cache (auth_server_url, jwks_uri, jwks_document)
          VALUES ($1, $2, $3)
          ON CONFLICT (auth_server_url) DO UPDATE SET
              jwks_uri      = EXCLUDED.jwks_uri,
              jwks_document = EXCLUDED.jwks_document,
              fetched_at    = now()
-         RETURNING *",
+         RETURNING {MCP_JWKS_CACHE_COLUMNS}"),
     )
     .bind(&input.auth_server_url)
     .bind(&input.jwks_uri)

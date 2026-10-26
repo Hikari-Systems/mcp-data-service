@@ -17,6 +17,11 @@ pub struct McpClient {
     pub updated_at: DateTime<Utc>,
 }
 
+/// Every column `McpClient` reads, in place of `SELECT *` / `RETURNING *` (a `*` statement's
+/// cached plan breaks on old instances mid-deploy when a migration changes the table).
+/// When a migration adds a column to `mcp_client`, add it here and to `McpClient` in the same change.
+pub const MCP_CLIENT_COLUMNS: &str = "client_id, client_id_issued_at, redirect_uris, grant_types, response_types, token_endpoint_auth_method, created_at, updated_at";
+
 /// Body shape posted by the hs.utils createDbClientStore — matches the
 /// RFC 7591 ClientRegistration response in dcr.ts.
 #[derive(Debug, Deserialize)]
@@ -29,8 +34,9 @@ pub struct UpsertMcpClient {
 }
 
 pub async fn get(pool: &PgPool, client_id: Uuid) -> Result<Option<McpClient>> {
+    // Not SELECT *: MCP_CLIENT_COLUMNS must stay in sync with mcp_client's full column list (cached-plan breakage mid-deploy).
     let row = sqlx::query_as::<_, McpClient>(
-        "SELECT * FROM mcp_client WHERE client_id = $1",
+        &format!("SELECT {MCP_CLIENT_COLUMNS} FROM mcp_client WHERE client_id = $1"),
     )
     .bind(client_id)
     .fetch_optional(pool)
@@ -43,8 +49,9 @@ pub async fn upsert(
     client_id: Uuid,
     input: UpsertMcpClient,
 ) -> Result<McpClient> {
+    // Not RETURNING *: MCP_CLIENT_COLUMNS must stay in sync with mcp_client's full column list (cached-plan breakage mid-deploy).
     let row = sqlx::query_as::<_, McpClient>(
-        "INSERT INTO mcp_client
+        &format!("INSERT INTO mcp_client
              (client_id, client_id_issued_at, redirect_uris, grant_types,
               response_types, token_endpoint_auth_method)
          VALUES ($1, $2, $3, $4, $5, $6)
@@ -55,7 +62,7 @@ pub async fn upsert(
              response_types             = EXCLUDED.response_types,
              token_endpoint_auth_method = EXCLUDED.token_endpoint_auth_method,
              updated_at                 = now()
-         RETURNING *",
+         RETURNING {MCP_CLIENT_COLUMNS}"),
     )
     .bind(client_id)
     .bind(input.client_id_issued_at)
