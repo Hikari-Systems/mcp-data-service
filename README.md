@@ -2,7 +2,7 @@
 
 Postgres-backed shared state for the MCP OAuth 2.1 resource-server middleware in
 [`@hikari-systems/hs.utils`](https://github.com/Hikari-Systems/hs-utils). MCP
-servers (e.g. `bioalphaengine-mcp`) call this service via the `createDb*`
+servers call this service via the `createDb*`
 factories in `hs.utils/lib/mcp-auth/dbStores.ts` so that registrations, DCR
 rate limits, JWKS documents and authorization-server metadata are visible
 across replicas instead of living in per-process Maps.
