@@ -15,7 +15,7 @@ Persists shared state for the MCP OAuth 2.1 resource-server middleware in
 4. Authorization-server metadata cache (RFC 8414 §2 fields, with TTL filter)
 
 Modeled directly on `oauth2-data-service`: actix-web 4, sqlx 0.8 / Postgres,
-`hs-utils` v0.2.7. No S3, no external HTTP, no file I/O beyond config and the
+`hs-utils` v0.37.2. No S3, no external HTTP, no file I/O beyond config and the
 DB. Authentication is `X-Api-Key` via `hs_utils::middleware::ApiKey`,
 exempted from `/healthcheck`.
 
@@ -182,7 +182,7 @@ instance still running the old code (mid rolling deploy) fails every `*` query w
 
 ## Instrumented calls (hs-utils otel)
 
-Traces and metrics come from hs-utils' `otel` module, v0.37.1 and later (this repo is on v0.37.1). All of it is inert until `otel.enabled` is set, so it can land before
+Traces and metrics come from hs-utils' `otel` module, v0.37.1 and later (this repo is on v0.37.2). All of it is inert until `otel.enabled` is set, so it can land before
 a Collector or Honeycomb key exists. The full reference is hs-utils' `CLAUDE.md` (v0.37.0).
 
 **Startup.**
