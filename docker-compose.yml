@@ -12,6 +12,7 @@ services:
       db__username: mcp-data-service
       db__password: mcp-data-service
       db__database: mcp-data-service
+      otel__enabled: "false"
     healthcheck:
       test: ["CMD", "/app/server", "healthcheck"]
       interval: 10s

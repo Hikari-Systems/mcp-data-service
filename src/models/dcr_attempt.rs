@@ -8,12 +8,8 @@ use sqlx::PgPool;
 /// `max`, records a new attempt and returns `Ok(true)`. Otherwise leaves the
 /// table untouched and returns `Ok(false)`. Mirrors the in-memory
 /// `recordAndCheckRate` in `hs.utils/lib/mcp-auth/dcr.ts`.
-pub async fn record_and_check(
-    pool: &PgPool,
-    ip: &str,
-    window_ms: i64,
-    max: i64,
-) -> Result<bool> {
+#[tracing::instrument(skip_all, name = "db.dcr_attempt.record_and_check", fields(db.system.name = "postgresql"))]
+pub async fn record_and_check(pool: &PgPool, ip: &str, window_ms: i64, max: i64) -> Result<bool> {
     let mut tx = pool.begin().await?;
 
     let cutoff = chrono::Utc::now() - Duration::milliseconds(window_ms);

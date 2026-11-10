@@ -10,7 +10,10 @@ pub fn configure(cfg: &mut web::ServiceConfig) {
     cfg
         // --- mcpClient ---
         .route("/api/mcpClient/{client_id}", web::get().to(mcp_client::get))
-        .route("/api/mcpClient/{client_id}", web::put().to(mcp_client::upsert))
+        .route(
+            "/api/mcpClient/{client_id}",
+            web::put().to(mcp_client::upsert),
+        )
         // --- mcpDcrAttempt ---
         .route(
             "/api/mcpDcrAttempt/recordAndCheck",

@@ -4,6 +4,7 @@ use sqlx::PgPool;
 
 /// Return the stored `initialize_params` for a session, or `None` if it does
 /// not exist or has expired.
+#[tracing::instrument(skip_all, name = "db.session.get", fields(db.system.name = "postgresql"))]
 pub async fn get(pool: &PgPool, session_id: &str) -> Result<Option<Json>> {
     let row: Option<(Json,)> = sqlx::query_as(
         "SELECT initialize_params FROM mcp_session
@@ -17,6 +18,7 @@ pub async fn get(pool: &PgPool, session_id: &str) -> Result<Option<Json>> {
 
 /// Upsert a session's `initialize_params`, (re)setting its expiry `ttl_ms`
 /// milliseconds into the future.
+#[tracing::instrument(skip_all, name = "db.session.upsert", fields(db.system.name = "postgresql"))]
 pub async fn upsert(
     pool: &PgPool,
     session_id: &str,
@@ -39,6 +41,7 @@ pub async fn upsert(
 }
 
 /// Delete a session row (idempotent) and opportunistically sweep expired rows.
+#[tracing::instrument(skip_all, name = "db.session.delete", fields(db.system.name = "postgresql"))]
 pub async fn delete(pool: &PgPool, session_id: &str) -> Result<()> {
     sqlx::query("DELETE FROM mcp_session WHERE session_id = $1")
         .bind(session_id)

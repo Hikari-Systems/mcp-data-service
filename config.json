@@ -13,6 +13,12 @@
     "host": "mcp-data-service-db",
     "port": "5432",
     "username": "mcp-data-service",
-    "password": "mcp-data-service"
+    "password": "mcp-data-service",
+    "slowqueryms": "250"
+  },
+  "otel": {
+    "enabled": "false",
+    "serviceName": "mcp-data-service",
+    "level": "info"
   }
 }

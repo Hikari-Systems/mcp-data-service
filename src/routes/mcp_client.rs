@@ -5,10 +5,7 @@ use uuid::Uuid;
 use crate::models::mcp_client::{self, UpsertMcpClient};
 use crate::AppState;
 
-pub(crate) async fn get(
-    state: web::Data<AppState>,
-    path: web::Path<Uuid>,
-) -> HttpResponse {
+pub(crate) async fn get(state: web::Data<AppState>, path: web::Path<Uuid>) -> HttpResponse {
     let id = path.into_inner();
     match mcp_client::get(&state.pool, id).await {
         Ok(Some(c)) => HttpResponse::Ok().json(c),

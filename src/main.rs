@@ -29,10 +29,7 @@ async fn healthcheck(
     if !want_deps {
         return actix_web::HttpResponse::Ok().body("OK");
     }
-    match sqlx::query("SELECT 1")
-        .fetch_one(&state.pool)
-        .await
-    {
+    match sqlx::query("SELECT 1").fetch_one(&state.pool).await {
         Ok(_) => actix_web::HttpResponse::Ok().body("OK"),
         Err(e) => {
             tracing::error!("healthcheck db query failed: {e}");
@@ -41,15 +38,23 @@ async fn healthcheck(
     }
 }
 
+/// The session id in `/api/mcpSession/{id}` is the MCP session's bearer: keep it off the server
+/// span's `url.path`.
+fn redact_path(path: &str) -> String {
+    match path.strip_prefix("/api/mcpSession/") {
+        Some(rest) if !rest.is_empty() => "/api/mcpSession/{id}".to_string(),
+        _ => path.to_string(),
+    }
+}
+
 #[actix_web::main]
 async fn main() -> Result<()> {
-    hs_utils::healthcheck::check_subcommand(
-        config::load().map(|c| c.server.port).unwrap_or(3000),
-    );
+    hs_utils::healthcheck::check_subcommand(config::load().map(|c| c.server.port).unwrap_or(3000));
 
     let cfg = config::load()?;
 
-    hs_utils::logging::init(&cfg.log.level);
+    let _otel = hs_utils::otel::init(&cfg.log.level, &cfg.otel)?;
+    hs_utils::otel::set_path_redactor(redact_path);
 
     info!("Starting mcp-data-service");
 
@@ -64,7 +69,7 @@ async fn main() -> Result<()> {
     hs_utils::server::run(port, move || {
         App::new()
             .app_data(state.clone())
-            .wrap(hs_utils::middleware::timing())
+            .wrap(hs_utils::otel::actix_trace())
             .route("/healthcheck", web::get().to(healthcheck))
             .service(
                 web::scope("")
@@ -73,4 +78,19 @@ async fn main() -> Result<()> {
             )
     })
     .await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::redact_path;
+
+    #[test]
+    fn session_id_is_redacted() {
+        assert_eq!(
+            redact_path("/api/mcpSession/abc-123"),
+            "/api/mcpSession/{id}"
+        );
+        assert_eq!(redact_path("/api/mcpSession/"), "/api/mcpSession/");
+        assert_eq!(redact_path("/api/mcpClient/x"), "/api/mcpClient/x");
+    }
 }

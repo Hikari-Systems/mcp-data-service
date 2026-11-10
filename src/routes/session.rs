@@ -31,7 +31,7 @@ pub(crate) async fn get(state: web::Data<AppState>, path: web::Path<String>) -> 
         }
         Ok(None) => HttpResponse::NoContent().body("No session"),
         Err(e) => {
-            error!("Error getting session {id}: {e}");
+            error!("Error getting session: {e}");
             HttpResponse::InternalServerError().finish()
         }
     }
@@ -47,7 +47,7 @@ pub(crate) async fn upsert(
     match session::upsert(&state.pool, &id, &body.initialize_params, body.ttl_ms).await {
         Ok(()) => HttpResponse::Ok().finish(),
         Err(e) => {
-            error!("Error upserting session {id}: {e}");
+            error!("Error upserting session: {e}");
             HttpResponse::InternalServerError().finish()
         }
     }
@@ -58,7 +58,7 @@ pub(crate) async fn delete(state: web::Data<AppState>, path: web::Path<String>) 
     match session::delete(&state.pool, &id).await {
         Ok(()) => HttpResponse::Ok().finish(),
         Err(e) => {
-            error!("Error deleting session {id}: {e}");
+            error!("Error deleting session: {e}");
             HttpResponse::InternalServerError().finish()
         }
     }

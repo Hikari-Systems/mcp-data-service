@@ -182,8 +182,7 @@ instance still running the old code (mid rolling deploy) fails every `*` query w
 
 ## Instrumented calls (hs-utils otel)
 
-Traces and metrics come from hs-utils' `otel` module, v0.37.1 and later. This repo is on v0.35.0, so until it
-bumps, read this section as the target. All of it is inert until `otel.enabled` is set, so it can land before
+Traces and metrics come from hs-utils' `otel` module, v0.37.1 and later (this repo is on v0.37.1). All of it is inert until `otel.enabled` is set, so it can land before
 a Collector or Honeycomb key exists. The full reference is hs-utils' `CLAUDE.md` (v0.37.0).
 
 **Startup.**
@@ -196,6 +195,7 @@ a Collector or Honeycomb key exists. The full reference is hs-utils' `CLAUDE.md`
   (feature `otel-actix`). It names spans by route template and adopts the caller's `traceparent`.
 - **A path segment that is a credential** (`/hooks/{token}`, a magic-link token): install a redactor before
   serving, `hs_utils::otel::set_path_redactor(redact_fn)`. The layer records the concrete `url.path` otherwise.
+  Here `main.rs`'s `redact_path` replaces the session id in `/api/mcpSession/{id}`.
   Replacing a hand-rolled `TraceLayer` that redacted paths means moving its redaction here.
 
 **Outbound HTTP: `.send_traced()`, never `.send()`.**

@@ -33,25 +33,23 @@ pub struct UpsertMcpClient {
     pub token_endpoint_auth_method: String,
 }
 
+#[tracing::instrument(skip_all, name = "db.mcp_client.get", fields(db.system.name = "postgresql"))]
 pub async fn get(pool: &PgPool, client_id: Uuid) -> Result<Option<McpClient>> {
     // Not SELECT *: MCP_CLIENT_COLUMNS must stay in sync with mcp_client's full column list (cached-plan breakage mid-deploy).
-    let row = sqlx::query_as::<_, McpClient>(
-        &format!("SELECT {MCP_CLIENT_COLUMNS} FROM mcp_client WHERE client_id = $1"),
-    )
+    let row = sqlx::query_as::<_, McpClient>(&format!(
+        "SELECT {MCP_CLIENT_COLUMNS} FROM mcp_client WHERE client_id = $1"
+    ))
     .bind(client_id)
     .fetch_optional(pool)
     .await?;
     Ok(row)
 }
 
-pub async fn upsert(
-    pool: &PgPool,
-    client_id: Uuid,
-    input: UpsertMcpClient,
-) -> Result<McpClient> {
+#[tracing::instrument(skip_all, name = "db.mcp_client.upsert", fields(db.system.name = "postgresql"))]
+pub async fn upsert(pool: &PgPool, client_id: Uuid, input: UpsertMcpClient) -> Result<McpClient> {
     // Not RETURNING *: MCP_CLIENT_COLUMNS must stay in sync with mcp_client's full column list (cached-plan breakage mid-deploy).
-    let row = sqlx::query_as::<_, McpClient>(
-        &format!("INSERT INTO mcp_client
+    let row = sqlx::query_as::<_, McpClient>(&format!(
+        "INSERT INTO mcp_client
              (client_id, client_id_issued_at, redirect_uris, grant_types,
               response_types, token_endpoint_auth_method)
          VALUES ($1, $2, $3, $4, $5, $6)
@@ -62,8 +60,8 @@ pub async fn upsert(
              response_types             = EXCLUDED.response_types,
              token_endpoint_auth_method = EXCLUDED.token_endpoint_auth_method,
              updated_at                 = now()
-         RETURNING {MCP_CLIENT_COLUMNS}"),
-    )
+         RETURNING {MCP_CLIENT_COLUMNS}"
+    ))
     .bind(client_id)
     .bind(input.client_id_issued_at)
     .bind(&input.redirect_uris)

@@ -26,7 +26,7 @@ pub(crate) async fn record_and_check(
     match dcr_attempt::record_and_check(&state.pool, &ip, window_ms, max).await {
         Ok(allowed) => HttpResponse::Ok().json(RecordAndCheckResponse { allowed }),
         Err(e) => {
-            error!("Error recording dcr attempt for {ip}: {e}");
+            error!("Error recording dcr attempt: {e}");
             HttpResponse::InternalServerError().finish()
         }
     }

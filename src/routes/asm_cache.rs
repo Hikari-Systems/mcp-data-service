@@ -16,10 +16,7 @@ pub(crate) struct ByUriQuery {
     pub ttl_ms: Option<i64>,
 }
 
-pub(crate) async fn get(
-    state: web::Data<AppState>,
-    query: web::Query<ByUriQuery>,
-) -> HttpResponse {
+pub(crate) async fn get(state: web::Data<AppState>, query: web::Query<ByUriQuery>) -> HttpResponse {
     match asm_cache::get(&state.pool, &query.asm_uri).await {
         Ok(Some(entry)) => {
             if let Some(ttl_ms) = query.ttl_ms {
