@@ -14,7 +14,7 @@ Persists shared state for the MCP OAuth 2.1 resource-server middleware in
 3. JWKS document cache per authorization-server URL
 4. Authorization-server metadata cache (RFC 8414 §2 fields, with TTL filter)
 
-Modeled directly on `oauth2-data-service`: actix-web 4, sqlx 0.8 / Postgres,
+Built on actix-web 4, sqlx 0.8 / Postgres,
 `hs-utils` v0.37.2. No S3, no external HTTP, no file I/O beyond config and the
 DB. Authentication is `X-Api-Key` via `hs_utils::middleware::ApiKey`,
 exempted from `/healthcheck`.

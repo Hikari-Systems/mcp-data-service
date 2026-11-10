@@ -7,8 +7,7 @@ factories in `hs.utils/lib/mcp-auth/dbStores.ts` so that registrations, DCR
 rate limits, JWKS documents and authorization-server metadata are visible
 across replicas instead of living in per-process Maps.
 
-Rust / actix-web 4 / sqlx 0.8 — same shape as the other Hikari Rust data
-services (`oauth2-data-service`, `user-data-service`).
+Rust / actix-web 4 / sqlx 0.8.
 
 ---
 
