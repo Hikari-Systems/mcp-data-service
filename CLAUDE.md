@@ -163,6 +163,60 @@ done
 
 ---
 
+## Running tests
+
+```bash
+cargo test
+cargo test --test architecture   # architecture guards only (no database)
+cargo clippy --all-targets --all-features -- -D warnings
+```
+
+---
+
+## Architecture guards
+
+**Archetype: data service.** It owns the schema for the MCP resource-server
+middleware's shared state and presents it as REST operations on entities. A
+leaf backing service: API-key auth only, no GraphQL, no outbound calls.
+Controllers and MCP servers enforce different rules; see the `hs-rust-archunit`
+skill.
+
+`tests/architecture.rs` uses ArchUnitRust (`archunit` dev-dependency). The
+Dockerfile runs it, so a violation fails the image build. It enforces:
+
+- **Layers:** `routes/**` (REST) → `models/**` (entities and SQL), never the
+  reverse. `config.rs` is a leaf that only `main.rs` uses. No cycles (`main.rs`,
+  which holds `AppState`, is the composition root).
+- **SQL confinement:** sqlx only in `models/**` and `main.rs` (pool, `migrate!`,
+  health probe). Route handlers hold no SQL text and never touch the driver.
+- **Crate confinement:** actix-web only in `routes/**` and `main.rs`. tokio and
+  hs-utils only in `main.rs` (and hs-utils in `config.rs`). No axum,
+  async-graphql, rmcp, reqwest or other HTTP stacks.
+- **Variant: stored MCP sessions.** It *stores* MCP sessions as entities for
+  other containers (`/api/mcpSession/{id}`, read and written by the hs-utils
+  `DbSessionStore` client). The session-store vocabulary is allowed only in the
+  session entity files (`models/session.rs`, `routes/session.rs`);
+  identity-provider idioms (Kratos, Hydra, web login, userinfo) are banned
+  everywhere. It never resolves identity itself.
+- **12-factor:** env access only in `config.rs` and `main.rs`. No hard-coded
+  URLs in models or routes. No cache or other DB crates (the JWKS/AS-metadata
+  "caches" are Postgres tables). No filesystem writes (reads only in
+  `config.rs`). No shared mutable statics. Only `main.rs` binds a port. actix's
+  graceful shutdown, with the OTel guard held for the whole of `main`. No
+  `println!` outside `main.rs`.
+- **Observability contract:** OTel is default, by-design behaviour. `main.rs`
+  calls `hs_utils::otel::init` and wraps the app in `actix_trace()` (a server
+  span per request). Every `pub async fn` in `models/**` is
+  `#[tracing::instrument(skip_all, name = "db.<entity>.<op>", fields(db.system.name = "postgresql"))]`.
+  Every spawn carries its own `.instrument(..)`/`.in_current_span()`, no bare `.send().await`, no untraced non-HTTP
+  backends, `config.json` declares `otel.serviceName`. Export is switched on by
+  `otel__enabled`.
+
+If a change trips a guard, fix the design rather than the test. Loosen a rule only
+as a deliberate, reviewed decision.
+
+---
+
 ## Design constraint: no `SELECT *` / `RETURNING *`
 
 Every query names its columns. sqlx caches each prepared statement per pooled connection
