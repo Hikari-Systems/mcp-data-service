@@ -25,9 +25,9 @@ pub struct UpsertAsmCacheEntry {
 #[tracing::instrument(skip_all, name = "db.asm_cache.get", fields(db.system.name = "postgresql"))]
 pub async fn get(pool: &PgPool, asm_uri: &str) -> Result<Option<AsmCacheEntry>> {
     // Not SELECT *: MCP_ASM_CACHE_COLUMNS must stay in sync with mcp_asm_cache's full column list (cached-plan breakage mid-deploy).
-    let row = sqlx::query_as::<_, AsmCacheEntry>(&format!(
+    let row = sqlx::query_as::<_, AsmCacheEntry>(sqlx::AssertSqlSafe(format!(
         "SELECT {MCP_ASM_CACHE_COLUMNS} FROM mcp_asm_cache WHERE asm_uri = $1"
-    ))
+    )))
     .bind(asm_uri)
     .fetch_optional(pool)
     .await?;
@@ -37,14 +37,14 @@ pub async fn get(pool: &PgPool, asm_uri: &str) -> Result<Option<AsmCacheEntry>> 
 #[tracing::instrument(skip_all, name = "db.asm_cache.upsert", fields(db.system.name = "postgresql"))]
 pub async fn upsert(pool: &PgPool, input: UpsertAsmCacheEntry) -> Result<AsmCacheEntry> {
     // Not RETURNING *: MCP_ASM_CACHE_COLUMNS must stay in sync with mcp_asm_cache's full column list (cached-plan breakage mid-deploy).
-    let row = sqlx::query_as::<_, AsmCacheEntry>(&format!(
+    let row = sqlx::query_as::<_, AsmCacheEntry>(sqlx::AssertSqlSafe(format!(
         "INSERT INTO mcp_asm_cache (asm_uri, body)
          VALUES ($1, $2)
          ON CONFLICT (asm_uri) DO UPDATE SET
              body       = EXCLUDED.body,
              fetched_at = now()
          RETURNING {MCP_ASM_CACHE_COLUMNS}"
-    ))
+    )))
     .bind(&input.asm_uri)
     .bind(&input.body)
     .fetch_one(pool)
