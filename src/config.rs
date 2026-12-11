@@ -1,34 +1,20 @@
 use anyhow::{Context, Result};
-use hs_utils::config::{apply_env_overrides, deser_u16_or_str, prepare_config};
+use hs_utils::config::{apply_env_overrides, prepare_config};
 use hs_utils::db::DbConfig;
 use serde::Deserialize;
 use serde_json::Value;
 
+pub use hs_utils::config::{ServerConfig, LogConfig};
+
 #[derive(Debug, Deserialize, Clone)]
 pub struct AppConfig {
+    #[serde(default)]
     pub server: ServerConfig,
+    #[serde(default)]
     pub log: LogConfig,
-    pub auth: AuthConfig,
     pub db: DbConfig,
     #[serde(default)]
     pub otel: hs_utils::otel::OtelConfig,
-}
-
-#[derive(Debug, Deserialize, Clone)]
-pub struct ServerConfig {
-    #[serde(deserialize_with = "deser_u16_or_str")]
-    pub port: u16,
-}
-
-#[derive(Debug, Deserialize, Clone)]
-pub struct LogConfig {
-    pub level: String,
-}
-
-#[derive(Debug, Deserialize, Clone)]
-pub struct AuthConfig {
-    #[serde(rename = "apiKey")]
-    pub api_key: String,
 }
 
 pub fn load() -> Result<AppConfig> {

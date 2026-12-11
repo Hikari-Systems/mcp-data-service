@@ -64,7 +64,7 @@ async fn main() -> Result<()> {
 
     let state = web::Data::new(AppState { pool });
     let port = cfg.server.port;
-    let api_key = cfg.auth.api_key.clone();
+    let api_key = cfg.server.api_key.clone();
 
     hs_utils::server::run(port, move || {
         App::new()

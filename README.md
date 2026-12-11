@@ -157,9 +157,8 @@ segments.
 
 ```json
 {
-  "server":  { "port": 3000 },
+  "server":  { "port": 3000, "apiKey": "test" },
   "log":     { "level": "debug" },
-  "auth":    { "apiKey": "test" },
   "db": {
     "database": "mcp-data-service",
     "host":     "mcp-data-service-db",
@@ -173,14 +172,14 @@ segments.
 Common overrides:
 
 ```bash
-auth__apiKey=...real-secret...
+server__apiKey=...real-secret...
 db__host=postgres
 db__password=...
 log__level=info
 server__port=3000
 ```
 
-When `auth.apiKey` is the empty string, the service runs **without auth** and
+When `server.apiKey` is the empty string, the service runs **without auth** and
 logs a warning on every request — useful for local dev only.
 
 ---
