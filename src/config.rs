@@ -1,8 +1,6 @@
 use anyhow::{Context, Result};
-use hs_utils::config::{apply_env_overrides, prepare_config};
 use hs_utils::db::DbConfig;
 use serde::Deserialize;
-use serde_json::Value;
 
 pub use hs_utils::config::{ServerConfig, LogConfig};
 
@@ -17,12 +15,20 @@ pub struct AppConfig {
     pub otel: hs_utils::otel::OtelConfig,
 }
 
+/// config.json, the /sandbox/config.json overlay, `__` env overrides, then `[SECRET]:` paths, so
+/// `server__apiKey=[SECRET]:/run/secrets/...` is resolved rather than kept as the key.
 pub fn load() -> Result<AppConfig> {
-    let path = std::env::var("CONFIG_PATH").unwrap_or_else(|_| "config.json".to_string());
-    let text = std::fs::read_to_string(&path)
-        .with_context(|| format!("Failed to read config file: {}", path))?;
-    let mut root: Value = serde_json::from_str(&text).context("Failed to parse config.json")?;
-    prepare_config(&mut root);
-    apply_env_overrides(&mut root);
+    let root = hs_utils::config::load_layered_value()?;
     serde_json::from_value(root).context("Failed to deserialize config")
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn committed_config_parses_with_an_empty_api_key() {
+        let root = hs_utils::config::load_layered_from("config.json", "/nonexistent").unwrap();
+        let cfg: super::AppConfig = serde_json::from_value(root).unwrap();
+        assert_eq!(cfg.server.port, 3000);
+        assert_eq!(cfg.server.api_key, "");
+    }
 }

@@ -1,9 +1,9 @@
 use actix_web::{web, HttpResponse};
-use chrono::Duration;
 use serde::Deserialize;
 use tracing::error;
 
 use crate::models::asm_cache::{self, UpsertAsmCacheEntry};
+use crate::models::cutoff::cutoff;
 use crate::AppState;
 
 #[derive(Debug, Deserialize)]
@@ -20,8 +20,7 @@ pub(crate) async fn get(state: web::Data<AppState>, query: web::Query<ByUriQuery
     match asm_cache::get(&state.pool, &query.asm_uri).await {
         Ok(Some(entry)) => {
             if let Some(ttl_ms) = query.ttl_ms {
-                let cutoff = chrono::Utc::now() - Duration::milliseconds(ttl_ms);
-                if entry.fetched_at < cutoff {
+                if entry.fetched_at < cutoff(ttl_ms) {
                     return HttpResponse::NoContent().body("Stale ASM cache entry");
                 }
             }

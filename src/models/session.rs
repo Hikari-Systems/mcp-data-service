@@ -16,6 +16,10 @@ pub async fn get(pool: &PgPool, session_id: &str) -> Result<Option<Json>> {
     Ok(row.map(|(params,)| params))
 }
 
+/// Longest session lifetime stored, 10 years: callers ask for 24 hours, and a value past what
+/// Postgres can add to a timestamp would fail the write.
+const MAX_TTL_MS: i64 = 10 * 365 * 24 * 60 * 60 * 1000;
+
 /// Upsert a session's `initialize_params`, (re)setting its expiry `ttl_ms`
 /// milliseconds into the future.
 #[tracing::instrument(skip_all, name = "db.session.upsert", fields(db.system.name = "postgresql"))]
@@ -34,7 +38,7 @@ pub async fn upsert(
     )
     .bind(session_id)
     .bind(initialize_params)
-    .bind(ttl_ms)
+    .bind(ttl_ms.clamp(0, MAX_TTL_MS))
     .execute(pool)
     .await?;
     Ok(())

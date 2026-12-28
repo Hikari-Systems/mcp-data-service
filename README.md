@@ -80,9 +80,11 @@ curl -X PUT -H 'X-Api-Key: test' -H 'Content-Type: application/json' \
 ---
 
 ### `POST /api/mcpDcrAttempt/recordAndCheck`
-Atomically counts attempts from `ip` newer than `windowMs` ago. If under
+Atomically counts attempts from `ip` newer than `windowMs` ago (concurrent calls for
+one `ip` take turns). If under
 `max`, records a new attempt and returns `{"allowed": true}`. Otherwise leaves
-the table untouched and returns `{"allowed": false}`.
+the table untouched and returns `{"allowed": false}`. Attempts older than 30 days are
+deleted.
 
 ```bash
 curl -X POST -H 'X-Api-Key: test' -H 'Content-Type: application/json' \
@@ -151,13 +153,13 @@ curl -X PUT -H 'X-Api-Key: test' -H 'Content-Type: application/json' \
 
 ## Configuration
 
-`config.json` is loaded from the working directory (or `CONFIG_PATH`), then
-env vars override using `__` as the path separator with exact camelCase
-segments.
+`config.json` holds the defaults. `${CONFIG_PATH:-/sandbox}/config.json` is
+merged over it when present, then env vars override using `__` as the path
+separator with exact camelCase segments. `[SECRET]:/path` values are read last.
 
 ```json
 {
-  "server":  { "port": 3000, "apiKey": "test" },
+  "server":  { "port": 3000, "apiKey": "" },
   "log":     { "level": "debug" },
   "db": {
     "database": "mcp-data-service",
