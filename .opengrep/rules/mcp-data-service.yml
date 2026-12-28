@@ -26,18 +26,6 @@ rules:
     paths:
       include: ["**/session.rs", "mcp-data-service.rs"]
 
-  - id: server-started-without-path-redactor
-    languages: [rust]
-    severity: ERROR
-    message: >-
-      The id in /api/mcpSession/{id} is a bearer, and without the redactor every trace records it. Call
-      hs_utils::otel::set_path_redactor(redact_path) before serving.
-    patterns:
-      - pattern: hs_utils::server::run(...)
-      - pattern-not-inside: |
-          hs_utils::otel::set_path_redactor(redact_path);
-          ...
-
   - id: session-id-in-unredacted-path
     languages: [regex]
     severity: ERROR
@@ -94,64 +82,6 @@ rules:
     pattern-either:
       - pattern-regex: '"\s*INSERT\s+INTO\s+mcp_(?:asm|jwks)_cache\b[^"]*\bON\s+CONFLICT\b(?![^"]*\bfetched_at\s*=\s*(?i:now\(\)))[^"]*"'
       - pattern-regex: '"\s*INSERT\s+INTO\s+mcp_session\b[^"]*\bON\s+CONFLICT\b(?![^"]*\bexpires_at\s*=\s*EXCLUDED\.expires_at)[^"]*"'
-    paths:
-      include: ["*.rs"]
-
-  - id: routes-outside-api-key-scope
-    languages: [rust]
-    severity: ERROR
-    message: >-
-      routes::configure must be mounted inside web::scope("").wrap(ApiKey(..)), or every /api route
-      answers without a key.
-    patterns:
-      - pattern-either:
-          - pattern: $S.configure(routes::configure)
-          - pattern: $S.configure(crate::routes::configure)
-          - pattern: routes::configure(...)
-      - pattern-not: web::scope("").wrap(hs_utils::middleware::ApiKey(...)).configure(routes::configure)
-
-  - id: route-after-empty-scope
-    languages: [rust]
-    severity: ERROR
-    message: >-
-      web::scope("") takes every request that reaches it, so a route or service added after it is never served:
-      /healthcheck would answer 401 and the container go unhealthy. Register it before the scope.
-    pattern-either:
-      - pattern: $APP.service(web::scope("").wrap(...).configure(...)).route(...)
-      - pattern: $APP.service(web::scope("").wrap(...).configure(...)).service(...)
-
-  - id: not-found-status
-    languages: [rust]
-    severity: WARNING
-    message: The hs-utils clients read 204 No Content as "not stored" and any 4xx as a failure. Answer NoContent.
-    pattern-either:
-      - pattern: HttpResponse::NotFound()
-      - pattern: ErrorNotFound(...)
-      - pattern: actix_web::error::ErrorNotFound(...)
-
-  - id: raw-error-in-response
-    languages: [rust]
-    severity: ERROR
-    message: >-
-      Sends the database's error text (table, constraint and column names) to the caller, and leaves nothing in
-      the log. Log it with error! and answer HttpResponse::InternalServerError().finish().
-    patterns:
-      - pattern-either:
-          - pattern: actix_web::error::ErrorInternalServerError
-          - pattern: ErrorInternalServerError(...)
-          - pattern: $R.body($E.to_string())
-          - pattern: HttpResponse::InternalServerError().body(...)
-          - pattern: HttpResponse::InternalServerError().json(...)
-      - pattern-not: HttpResponse::InternalServerError().body("...")
-
-  - id: naive-timestamp-in-row
-    languages: [regex]
-    severity: ERROR
-    message: >-
-      Every timestamp column here is TIMESTAMPTZ, which sqlx won't decode into a Naive type: each read,
-      and each INSERT .. RETURNING, fails after the write went through. Use DateTime<Utc>.
-    # CLAUDE.md's older text still says NaiveDateTime; 0003_timestamptz.sql converted the columns.
-    pattern-regex: '#\[derive\([^)]*\bFromRow\b[^)]*\)\](?:\s*(?:#\[[^\]]*\]|//[^\n]*))*\s*(?:pub(?:\([^)]*\))?\s+)?struct\s+\w+\s*\{[^}]*?:\s*(?:Option<\s*)?(?:chrono::)?Naive(?:DateTime|Date)\b'
     paths:
       include: ["*.rs"]
 

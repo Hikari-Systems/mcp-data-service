@@ -31,19 +31,6 @@ pub async fn traced(pool: &PgPool, session_id: &str) {}
 #[tracing::instrument(skip_all, name = "db.session.get", fields(db.system.name = "postgresql"))]
 pub async fn untraced(pool: &PgPool, session_id: &str) {}
 
-async fn starts_without_redactor() {
-    let _otel = hs_utils::otel::init(&cfg.log.level, &cfg.otel)?;
-    // ruleid: server-started-without-path-redactor
-    hs_utils::server::run(port, move || App::new()).await
-}
-
-async fn starts_with_redactor() {
-    hs_utils::otel::set_path_redactor(redact_path);
-    let pool = build_pool(&cfg.db).await?;
-    // ok: server-started-without-path-redactor
-    hs_utils::server::run(port, move || App::new()).await
-}
-
 fn paths(cfg: &mut web::ServiceConfig) {
     // ruleid: session-id-in-unredacted-path
     cfg.route("/api/mcpEvents/{session_id}", web::get().to(events::get));
@@ -90,54 +77,6 @@ fn upserts() {
     sqlx::query("INSERT INTO mcp_asm_cache (asm_uri, body) VALUES ($1, $2) ON CONFLICT (asm_uri) DO UPDATE SET body = EXCLUDED.body, fetched_at = now()");
     // ok: upsert-keeps-old-time, insert-without-on-conflict
     sqlx::query("INSERT INTO mcp_session (session_id, expires_at) VALUES ($1, $2) ON CONFLICT (session_id) DO UPDATE SET expires_at = EXCLUDED.expires_at");
-}
-
-fn mounts() {
-    // ruleid: routes-outside-api-key-scope
-    App::new().configure(routes::configure);
-    // ruleid: routes-outside-api-key-scope
-    App::new().service(web::scope("").configure(routes::configure));
-    // ok: routes-outside-api-key-scope, route-after-empty-scope
-    App::new().route("/healthcheck", web::get().to(healthcheck)).service(
-        web::scope("")
-            .wrap(hs_utils::middleware::ApiKey(api_key.clone()))
-            .configure(routes::configure),
-    );
-    // ruleid: route-after-empty-scope
-    App::new()
-        .service(
-            web::scope("")
-                .wrap(hs_utils::middleware::ApiKey(api_key.clone()))
-                .configure(routes::configure),
-        )
-        .route("/healthcheck", web::get().to(healthcheck));
-}
-
-fn answers(e: anyhow::Error) -> HttpResponse {
-    // ruleid: not-found-status
-    HttpResponse::NotFound().finish();
-    // ok: not-found-status
-    HttpResponse::NoContent().body("No session");
-    // ruleid: raw-error-in-response
-    HttpResponse::InternalServerError().body(e.to_string());
-    // ruleid: raw-error-in-response
-    rows.map_err(actix_web::error::ErrorInternalServerError)?;
-    // ok: raw-error-in-response
-    HttpResponse::InternalServerError().finish()
-}
-
-// ruleid: naive-timestamp-in-row
-#[derive(Debug, Serialize, sqlx::FromRow)]
-pub struct NaiveEntry {
-    pub asm_uri: String,
-    pub fetched_at: NaiveDateTime,
-}
-
-// ok: naive-timestamp-in-row
-#[derive(Debug, Serialize, sqlx::FromRow)]
-pub struct UtcEntry {
-    pub asm_uri: String,
-    pub fetched_at: DateTime<Utc>,
 }
 
 async fn counts_without_lock(pool: &PgPool) -> Result<i64> {

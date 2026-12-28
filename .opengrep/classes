@@ -1,0 +1,6 @@
+# hs-utils rule classes this service uses (hs-utils' opengrep/README.md).
+api
+postgres
+missing-row-204
+closed-errors
+private-paths

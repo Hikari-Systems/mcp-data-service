@@ -16,7 +16,7 @@ Persists shared state for the MCP OAuth 2.1 resource-server middleware in
 5. MCP sessions, by session id, until they expire
 
 Built on actix-web 4, sqlx 0.9 / Postgres,
-`hs-utils` v0.53.0. No S3, no external HTTP, no file I/O beyond config and the
+`hs-utils` v0.54.0. No S3, no external HTTP, no file I/O beyond config and the
 DB. Authentication is `X-Api-Key` via `hs_utils::middleware::ApiKey`,
 exempted from `/healthcheck`.
 
@@ -229,9 +229,15 @@ of an expression, statement order, and where a value flows.
 
 - The shared rules come from hs-utils' `opengrep/`, at the tag of the version in `Cargo.lock`, so bumping hs-utils can
   bring new ones: read its migration note.
+- `.opengrep/classes`: the hs-utils rule classes this service opts into. Don't copy one of their rules here.
+  - `api`: the API-key scope, `skip_all` on spans, capped limits
+  - `postgres`: locks, claims, column types, whole-table writes and migration safety
+  - `missing-row-204`: 204 for a missing row
+  - `closed-errors`: no error text in a 500
+  - `private-paths`: the path redactor installed before serving
 - `.opengrep/rules/mcp-data-service.yml`: rules for this service only, with `ruleid:` / `ok:` fixtures in the `.rs`
-  beside it. They guard session ids (bearers) in logs and paths, expired sessions, the registration rate limit's
-  lock and count-then-insert order, chrono durations built from callers' values, cache upserts that must refresh `fetched_at`, the `ApiKey` scope, and 204 for a missing row.
+  beside it. They guard session ids (bearers) in logs and in paths the redactor misses, expired sessions, the registration rate limit's
+  lock and count-then-insert order, chrono durations built from callers' values, and cache upserts that must refresh `fetched_at`.
 - `.opengrep/applied-migrations`: migrations that have run, which the scan skips. Never edit one, not even to add a
   comment: sqlx checks its checksum at startup. Leave a new migration off the list until it has been scanned.
 
@@ -264,7 +270,7 @@ instance still running the old code (mid rolling deploy) fails every `*` query w
 
 ## Instrumented calls (hs-utils otel)
 
-Traces and metrics come from hs-utils' `otel` module, v0.37.1 and later (this repo is on v0.53.0). All of it is inert until `otel.enabled` is set, so it can land before
+Traces and metrics come from hs-utils' `otel` module, v0.37.1 and later (this repo is on v0.54.0). All of it is inert until `otel.enabled` is set, so it can land before
 a Collector or Honeycomb key exists. The full reference is hs-utils' `CLAUDE.md` (v0.37.0).
 
 **Startup.**
