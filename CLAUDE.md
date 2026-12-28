@@ -13,9 +13,10 @@ Persists shared state for the MCP OAuth 2.1 resource-server middleware in
 2. DCR rate-limit attempts (sliding window)
 3. JWKS document cache per authorization-server URL
 4. Authorization-server metadata cache (RFC 8414 §2 fields, with TTL filter)
+5. MCP sessions, by session id, until they expire
 
-Built on actix-web 4, sqlx 0.8 / Postgres,
-`hs-utils` v0.37.2. No S3, no external HTTP, no file I/O beyond config and the
+Built on actix-web 4, sqlx 0.9 / Postgres,
+`hs-utils` v0.53.0. No S3, no external HTTP, no file I/O beyond config and the
 DB. Authentication is `X-Api-Key` via `hs_utils::middleware::ApiKey`,
 exempted from `/healthcheck`.
 
@@ -28,10 +29,11 @@ src/
   main.rs                         — startup: config, pool, migrations, server bind
                                     ApiKey middleware wraps a scope("") so /healthcheck
                                     stays open
-  config.rs                       — AppConfig { server, log, auth { apiKey }, db }
+  config.rs                       — AppConfig { server { port, apiKey }, log, db, otel }
   models/
     mcp_client.rs                 — get(uuid), upsert(uuid, payload)
-    dcr_attempt.rs                — record_and_check(ip, window_ms, max)
+    cutoff.rs                     — cutoff(ms): "now minus ms" that clamps instead of overflowing
+    dcr_attempt.rs                — record_and_check(ip, window_ms, max); purges old attempts
     jwks_cache.rs                 — get(auth_server_url), upsert(...)
     asm_cache.rs                  — get(asm_uri), upsert(...)
   routes/
@@ -41,7 +43,9 @@ src/
     jwks_cache.rs                 — GET/PUT /api/mcpJwksCache/byAuthServer
     asm_cache.rs                  — GET/PUT /api/mcpAsmCache/byUri (server-side TTL filter)
 migrations/
-  0001_initial.sql                — single migration; IF NOT EXISTS throughout
+  0001_initial.sql                — clients, DCR attempts, JWKS and ASM caches
+  0002_mcp_session.sql            — stored MCP sessions
+  0003_timestamptz.sql            — converts every timestamp to TIMESTAMPTZ
 config.json                       — defaults baked into the image
 ```
 
@@ -59,16 +63,18 @@ from `hs-utils-rs/src/middleware.rs:103`.
 Mirror the in-memory `recordAndCheckRate` in `hs.utils/lib/mcp-auth/dcr.ts`:
 **count first, insert only when allowed**. The function opens a transaction,
 counts rows where `attempted_at > now() - windowMs`, returns `false` without
-inserting if `count >= max`, otherwise inserts and returns `true`. Don't be
+inserting if `count >= max`, otherwise inserts and returns `true`. An advisory lock
+on the ip, taken first, keeps concurrent requests from all counting before any
+inserts. A recorded attempt then deletes up to 1000 attempts older than 30 days
+(`RETENTION_MS`; callers' window is 60 s). Don't be
 tempted to `INSERT … RETURNING (SELECT count …)` — that records the rejected
 attempt and lets a busy IP keep itself rate-limited indefinitely.
 
 ### ASM cache TTL is server-side
 `GET /api/mcpAsmCache/byUri` accepts an optional `ttlMs` query param. When
 present, entries older than `now() - ttlMs` are returned as `204 No Content`.
-This avoids timezone-of-`fetched_at` ambiguity on the consumer (Postgres
-`TIMESTAMP WITHOUT TIME ZONE` columns serialize without a `Z` suffix and
-`Date.parse` would treat that as local time on the JS side).
+The consumer never compares clocks. `ttlMs` and `windowMs` come from the caller, so
+both go through `cutoff(ms)`, which clamps values chrono would panic on.
 
 ### JSONB columns
 `redirect_uris`, `grant_types`, `response_types`, `jwks_document`, and
@@ -76,10 +82,9 @@ This avoids timezone-of-`fetched_at` ambiguity on the consumer (Postgres
 with `.bind(&value)`. No `#[sqlx(json)]` is needed because the columns are
 already JSONB at the DB level.
 
-### Timestamps — NaiveDateTime, not DateTime<Utc>
-`TIMESTAMP WITHOUT TIME ZONE` columns map to `NaiveDateTime`, matching the
-sibling services. The DCR sliding window passes a `cutoff: NaiveDateTime`
-computed from `chrono::Utc::now().naive_utc()`.
+### Timestamps — DateTime<Utc>
+`0003` converted every timestamp column to `TIMESTAMPTZ`, which maps to
+`DateTime<Utc>`. sqlx will not decode one into a `NaiveDateTime`.
 
 ### sqlx queries
 Runtime queries (`query_as::<_, Row>(sql).bind(value)`), not the compile-time
@@ -99,8 +104,8 @@ Docker builds.
 | DCR rate-limit attempt | `mcp_dcr_attempt` | `BIGSERIAL` id, `ip TEXT`, indexed on `(ip, attempted_at DESC)` |
 | JWKS document | `mcp_jwks_cache` | `auth_server_url TEXT PK` |
 | ASM metadata | `mcp_asm_cache` | `asm_uri TEXT PK` |
+| MCP session | `mcp_session` | `session_id` PK, `expires_at`; a read ignores expired rows |
 
-All migrations are `IF NOT EXISTS` so the file can be re-run safely.
 
 ---
 
@@ -167,6 +172,7 @@ done
 
 ```bash
 cargo test
+TEST_DATABASE_URL=postgres://... cargo test   # also runs the db_tests in main.rs; use a throwaway database
 cargo test --test architecture   # architecture guards only (no database)
 cargo clippy --all-targets --all-features -- -D warnings
 ```
@@ -215,6 +221,28 @@ Dockerfile runs it, so a violation fails the image build. It enforces:
 If a change trips a guard, fix the design rather than the test. Loosen a rule only
 as a deliberate, reviewed decision.
 
+## Opengrep rules
+
+`.github/workflows/opengrep.yml` scans pull requests and builds; a finding, warning or error, stops the image being
+tagged. `tests/architecture.rs` covers which module may use what. The Opengrep rules cover what it can't see: the shape
+of an expression, statement order, and where a value flows.
+
+- The shared rules come from hs-utils' `opengrep/`, at the tag of the version in `Cargo.lock`, so bumping hs-utils can
+  bring new ones: read its migration note.
+- `.opengrep/rules/mcp-data-service.yml`: rules for this service only, with `ruleid:` / `ok:` fixtures in the `.rs`
+  beside it. They guard session ids (bearers) in logs and paths, expired sessions, the registration rate limit's
+  lock and count-then-insert order, chrono durations built from callers' values, cache upserts that must refresh `fetched_at`, the `ApiKey` scope, and 204 for a missing row.
+- `.opengrep/applied-migrations`: migrations that have run, which the scan skips. Never edit one, not even to add a
+  comment: sqlx checks its checksum at startup. Leave a new migration off the list until it has been scanned.
+
+With a clone of hs-utils-rs at that tag:
+
+```bash
+<hs-utils-rs>/opengrep/run.sh scan
+```
+
+For a false positive, put `// nosemgrep: <rule-id>` on the line or the line above, with the reason.
+
 ---
 
 ## Design constraint: no `SELECT *` / `RETURNING *`
@@ -236,7 +264,7 @@ instance still running the old code (mid rolling deploy) fails every `*` query w
 
 ## Instrumented calls (hs-utils otel)
 
-Traces and metrics come from hs-utils' `otel` module, v0.37.1 and later (this repo is on v0.37.2). All of it is inert until `otel.enabled` is set, so it can land before
+Traces and metrics come from hs-utils' `otel` module, v0.37.1 and later (this repo is on v0.53.0). All of it is inert until `otel.enabled` is set, so it can land before
 a Collector or Honeycomb key exists. The full reference is hs-utils' `CLAUDE.md` (v0.37.0).
 
 **Startup.**
