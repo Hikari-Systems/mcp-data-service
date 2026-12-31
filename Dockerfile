@@ -36,6 +36,7 @@ COPY --from=builder /app/target/release/server ./server
 RUN test "$(stat -c %s /app/server)" -gt 1000000 || { echo "/app/server is stub-sized: the dependency-cache stub was shipped" >&2; exit 1; }
 COPY --from=builder /app/migrations ./migrations
 COPY config.json ./
+COPY LICENSE NOTICE ./
 
 RUN useradd -r -u 1000 appuser
 USER appuser

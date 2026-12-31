@@ -245,3 +245,9 @@ Compile check without a database:
 ```bash
 cargo check
 ```
+
+---
+
+## Licence
+
+Copyright 2026 Hikari Systems. Apache License 2.0: see [LICENSE](LICENSE) and [NOTICE](NOTICE).
